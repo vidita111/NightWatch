@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { cycleIdAt, runCycle } from '../src/nightwatch.mjs';
+import { cycleIdAt, runCycle, runLoop } from '../src/nightwatch.mjs';
 import { readState } from '../src/persistence.mjs';
 
 function fixture() {
@@ -68,6 +68,39 @@ test('transient collection errors retry at most three times and log retries plus
     assert.equal(entries.at(-1).type, 'cycle-error');
     assert.equal(typeof entries.at(-1).timestamp, 'string');
   } finally { f.close(); }
+});
+
+test('runLoop starts multiple cycles and stops after shutdown is requested', async () => {
+  const controller = new AbortController();
+  let cycles = 0;
+  await runLoop({
+    env: { NIGHTWATCH_INTERVAL_MS: '1' },
+    signal: controller.signal,
+    cycle: async () => {
+      cycles += 1;
+      if (cycles === 3) controller.abort();
+    }
+  });
+  assert.equal(cycles, 3);
+});
+
+test('runLoop finishes an active cycle and starts no cycle after shutdown', async () => {
+  const controller = new AbortController();
+  let cycles = 0;
+  let finishActiveCycle;
+  const loop = runLoop({
+    env: { NIGHTWATCH_INTERVAL_MS: '60000' },
+    signal: controller.signal,
+    cycle: async () => {
+      cycles += 1;
+      await new Promise(resolveCycle => { finishActiveCycle = resolveCycle; });
+    }
+  });
+  await new Promise(resolveReady => setImmediate(resolveReady));
+  controller.abort();
+  finishActiveCycle();
+  await loop;
+  assert.equal(cycles, 1);
 });
 
 test('cycle IDs divide time into half-hour slots', () => {

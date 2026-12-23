@@ -85,14 +85,31 @@ export function isTransientCollectionError(error) {
 
 function delay(ms) { return new Promise(resolveDelay => setTimeout(resolveDelay, ms)); }
 
-export async function runLoop({ env = process.env } = {}) {
+export async function runLoop({ env = process.env, signal, cycle = runCycle } = {}) {
   const intervalMs = Number(env.NIGHTWATCH_INTERVAL_MS || 30 * 60 * 1000);
   if (!Number.isFinite(intervalMs) || intervalMs <= 0) throw new Error('NIGHTWATCH_INTERVAL_MS must be a positive number');
-  for (;;) {
-    try { await runCycle({ env }); }
+  while (!signal?.aborted) {
+    try { await cycle({ env }); }
     catch { /* runCycle already logged the timestamped final failure */ }
-    await new Promise(resolveWait => setTimeout(resolveWait, intervalMs));
+    if (signal?.aborted) break;
+    await waitForNextCycle(intervalMs, signal);
   }
+}
+
+function waitForNextCycle(intervalMs, signal) {
+  return new Promise(resolveWait => {
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', finish);
+      resolveWait();
+    };
+    const timer = setTimeout(finish, intervalMs);
+    if (signal?.aborted) finish();
+    else signal?.addEventListener('abort', finish, { once: true });
+  });
 }
 
 function formatMockReport(evidence) {
