@@ -1,0 +1,32 @@
+node_modules/
+runs/
+.env
+.env.*
+!.env.example
+
+# Local credentials and private key material
+credentials.json
+credentials.*.json
+client_secret*.json
+service-account*.json
+*.token
+*.secret
+**/credentials/
+**/secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+
+# Local runtime and tool state
+.nightwatch/
+.nightwatch-state/
+.omega/
+.state/
+*.local-state.json
+*.sqlite
+*.sqlite-*
+
+morning-report.md
